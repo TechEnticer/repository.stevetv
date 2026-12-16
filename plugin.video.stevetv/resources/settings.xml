@@ -12,6 +12,8 @@
     <setting id="merge_use_plugin_urls" label="Route Live TV playback through SteveTV plugin URLs" type="bool" default="false"/>
   </category>
   <category label="Library">
+    <setting id="auto_db_sync" label="Auto-sync new Movies &amp; Episodes daily (Fast DB Sync)" type="bool" default="true"/>
+    <setting id="db_sync_interval_hours" label="Auto-sync interval (hours)" type="number" default="24" enable="eq(-1,true)"/>
     <setting id="movies_library_path" label="Movies library folder (blank = addon_data/library/movies)" type="folder" default=""/>
     <setting id="series_library_path" label="TV Shows library folder (blank = addon_data/library/tvshows)" type="folder" default=""/>
     <setting id="library_path" label="Legacy combined library folder (fallback if above blank)" type="folder" default=""/>

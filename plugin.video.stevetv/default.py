@@ -36,7 +36,7 @@ from stevetv import (
     epg_url,
 )
 from kodiutils import ADDON, log, profile_path, get_setting, get_bool
-from db_sync import sync_movies, sync_series, clear_stevetv_db, db_stats
+from db_sync import sync_movies, sync_series, sync_daily_delta, clear_stevetv_db, db_stats
 
 HANDLE = int(sys.argv[1])
 BASE_URL = sys.argv[0]
@@ -281,6 +281,7 @@ def action_root():
         ("PVR / LiveTV Setup (M3U + EPG)", build_url(action="pvr_setup"), True),
         ("Export Movies to Library", build_url(action="export_movies"), True),
         ("Export Series to Library", build_url(action="export_series"), True),
+        ("Fast DB Sync: Update New Releases Now", build_url(action="db_sync_delta"), False),
         ("Fast DB Sync: Movies to Library (No Files)", build_url(action="db_sync_movies"), False),
         ("Fast DB Sync: TV Series to Library (No Files)", build_url(action="db_sync_series"), False),
         ("Fast DB Sync: Remove SteveTV DB Entries", build_url(action="db_clear"), False),
@@ -1119,6 +1120,36 @@ def _guard_not_scanning():
     return True
 
 
+def action_db_sync_delta():
+    if not _guard_not_scanning():
+        finish()
+        return
+    pd = xbmcgui.DialogProgress()
+    pd.create("SteveTV", "Checking for new Movies & TV Episodes...")
+
+    def _cb(pct, msg):
+        pd.update(pct, msg)
+        return pd.iscanceled()
+
+    res = sync_daily_delta(force_refresh=True, max_workers=8, progress_cb=_cb)
+    pd.close()
+    xbmcgui.Dialog().notification(
+        "SteveTV",
+        "Delta Sync: +{} movies, +{} shows, +{} eps".format(
+            res.get("movies_added", 0),
+            res.get("shows_added", 0),
+            res.get("episodes_added", 0),
+        ),
+        xbmcgui.NOTIFICATION_INFO,
+        6000,
+    )
+    try:
+        xbmc.executebuiltin("Container.Refresh")
+    except Exception:
+        pass
+    finish()
+
+
 def action_db_sync_movies():
     if not _guard_not_scanning():
         finish()
@@ -1283,6 +1314,8 @@ def main():
             action_export_movies()
         elif action == "export_series":
             action_export_series()
+        elif action == "db_sync_delta":
+            action_db_sync_delta()
         elif action == "db_sync_movies":
             action_db_sync_movies()
         elif action == "db_sync_series":

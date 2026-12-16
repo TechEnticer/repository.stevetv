@@ -332,6 +332,72 @@ def sync_movies(
     return {"db_path": db_path, "inserted": inserted, "skipped": skipped, "total_considered": len(vods)}
 
 
+def _series_lm_path():
+    cache_dir = os.path.join(_profile_dir(), "cache")
+    os.makedirs(cache_dir, exist_ok=True)
+    return os.path.join(cache_dir, "series_last_modified.json")
+
+
+def _load_series_lm():
+    p = _series_lm_path()
+    if os.path.exists(p):
+        try:
+            with open(p, "r", encoding="utf-8") as f:
+                d = json.load(f)
+            if isinstance(d, dict):
+                return d
+        except Exception:
+            pass
+    return {}
+
+
+def _save_series_lm(lm_map):
+    p = _series_lm_path()
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(lm_map, f)
+    os.replace(tmp, p)
+
+
+def _last_delta_path():
+    cache_dir = os.path.join(_profile_dir(), "cache")
+    os.makedirs(cache_dir, exist_ok=True)
+    return os.path.join(cache_dir, "last_delta_sync.json")
+
+
+def last_delta_sync_info():
+    p = _last_delta_path()
+    if os.path.exists(p):
+        try:
+            with open(p, "r", encoding="utf-8") as f:
+                d = json.load(f)
+            if isinstance(d, dict):
+                return d
+        except Exception:
+            pass
+    return {}
+
+
+def seed_series_last_modified(shows=None):
+    """Build last_modified map for shows already cached in series_info/ so daily delta skips them."""
+    if shows is None:
+        shows = _get_cached_catalog("series_all.json", "get_series", force=False)
+    cache_dir = _series_info_cache_dir()
+    lm_map = _load_series_lm()
+    added = 0
+    for sh in shows:
+        sid = sh.get("series_id")
+        if not sid:
+            continue
+        key = str(sid)
+        if key not in lm_map and os.path.exists(os.path.join(cache_dir, f"{sid}.json")):
+            lm_map[key] = str(sh.get("last_modified") or "")
+            added += 1
+    if added:
+        _save_series_lm(lm_map)
+    return lm_map
+
+
 def _series_info_cache_dir():
     d = os.path.join(_profile_dir(), "cache", "series_info")
     os.makedirs(d, exist_ok=True)
@@ -372,32 +438,37 @@ def sync_series(
     max_workers=8,
     limit=0,
     progress_cb=None,
+    shows_override=None,
 ):
     """Direct-insert SteveTV TV series + episodes into MyVideos*.db (zero .strm/.nfo files)."""
     db_path = find_myvideos_db(db_path)
     if backup:
         backup_db(db_path)
 
-    if progress_cb:
-        progress_cb(3, "Loading SteveTV TV series catalog...")
-    shows = _get_cached_catalog("series_all.json", "get_series", force=force_refresh)
+    if shows_override is not None:
+        shows = list(shows_override)
+    else:
+        if progress_cb:
+            progress_cb(3, "Loading SteveTV TV series catalog...")
+        shows = _get_cached_catalog("series_all.json", "get_series", force=force_refresh)
 
-    cat_filter = {str(c).strip() for c in category_ids} if category_ids else None
-    if cat_filter:
-        filtered = []
-        for sh in shows:
-            cids = {str(x).strip() for x in (sh.get("category_ids") or [])}
-            if sh.get("category_id") is not None:
-                cids.add(str(sh.get("category_id")).strip())
-            if cids & cat_filter:
-                filtered.append(sh)
-        shows = filtered
+        cat_filter = {str(c).strip() for c in category_ids} if category_ids else None
+        if cat_filter:
+            filtered = []
+            for sh in shows:
+                cids = {str(x).strip() for x in (sh.get("category_ids") or [])}
+                if sh.get("category_id") is not None:
+                    cids.add(str(sh.get("category_id")).strip())
+                if cids & cat_filter:
+                    filtered.append(sh)
+            shows = filtered
 
     if limit and limit > 0:
         shows = shows[:limit]
 
     base_url, user, pw = _load_creds()
     cache_dir = _series_info_cache_dir()
+    lm_map = _load_series_lm()
 
     now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     shows_added = 0
@@ -586,12 +657,15 @@ def sync_series(
                                     (id_ep, ep_thumb),
                                 )
                             eps_added += 1
+                    lm_map[str(sid)] = str(sh.get("last_modified") or "")
                 conn.commit()
             finally:
                 conn.close()
 
             if cancelled:
                 break
+
+    _save_series_lm(lm_map)
 
     return {
         "db_path": db_path,
@@ -686,6 +760,108 @@ def db_stats(db_path=None):
     }
 
 
+def sync_series_delta(
+    db_path=None,
+    force_refresh=True,
+    backup=True,
+    max_workers=8,
+    progress_cb=None,
+):
+    """Fetch get_series once and update only shows with a changed last_modified or new series_id."""
+    db_path = find_myvideos_db(db_path)
+    if progress_cb:
+        progress_cb(5, "Checking SteveTV TV series for updates...")
+    shows = _get_cached_catalog("series_all.json", "get_series", force=force_refresh)
+
+    lm_map = _load_series_lm()
+    if not lm_map:
+        lm_map = seed_series_last_modified(shows)
+
+    cache_dir = _series_info_cache_dir()
+    changed = []
+    for sh in shows:
+        sid = sh.get("series_id")
+        if not sid:
+            continue
+        key = str(sid)
+        cur_lm = str(sh.get("last_modified") or "")
+        if key not in lm_map or lm_map.get(key) != cur_lm:
+            # Drop stale per-show episode cache so sync_series fetches fresh episodes
+            cpath = os.path.join(cache_dir, f"{sid}.json")
+            if os.path.exists(cpath):
+                try:
+                    os.remove(cpath)
+                except OSError:
+                    pass
+            changed.append(sh)
+
+    if not changed:
+        return {
+            "db_path": db_path,
+            "changed_shows": 0,
+            "shows_added": 0,
+            "episodes_added": 0,
+            "episodes_skipped": 0,
+            "errors": 0,
+            "cancelled": False,
+        }
+
+    res = sync_series(
+        db_path=db_path,
+        force_refresh=False,
+        backup=backup,
+        max_workers=max_workers,
+        progress_cb=progress_cb,
+        shows_override=changed,
+    )
+    res["changed_shows"] = len(changed)
+    return res
+
+
+def sync_daily_delta(
+    db_path=None,
+    force_refresh=True,
+    backup=True,
+    max_workers=8,
+    progress_cb=None,
+):
+    """Incremental daily update for both Movies and TV Series (fast, zero .strm files)."""
+    def _m_cb(pct, msg):
+        if progress_cb:
+            return progress_cb(int(pct * 0.45), msg)
+        return False
+
+    def _s_cb(pct, msg):
+        if progress_cb:
+            return progress_cb(45 + int(pct * 0.55), msg)
+        return False
+
+    m_res = sync_movies(db_path=db_path, force_refresh=force_refresh, backup=backup, progress_cb=_m_cb)
+    s_res = sync_series_delta(
+        db_path=db_path,
+        force_refresh=force_refresh,
+        backup=False,
+        max_workers=max_workers,
+        progress_cb=_s_cb,
+    )
+
+    summary = {
+        "ts": time.time(),
+        "movies_added": m_res.get("inserted", 0),
+        "changed_shows": s_res.get("changed_shows", 0),
+        "shows_added": s_res.get("shows_added", 0),
+        "episodes_added": s_res.get("episodes_added", 0),
+        "errors": s_res.get("errors", 0),
+        "cancelled": s_res.get("cancelled", False),
+    }
+    p = _last_delta_path()
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(summary, f)
+    os.replace(tmp, p)
+    return summary
+
+
 def _cli():
     import argparse
 
@@ -693,6 +869,7 @@ def _cli():
     parser.add_argument("--db", help="Path to MyVideos*.db (auto-detected if omitted)")
     parser.add_argument("--movies", action="store_true", help="Import VOD movies into Kodi DB")
     parser.add_argument("--series", action="store_true", help="Import TV series & episodes into Kodi DB")
+    parser.add_argument("--delta", action="store_true", help="Run incremental daily update (new movies + changed series)")
     parser.add_argument("--cats", help="Comma-separated category IDs to import (omit for all)")
     parser.add_argument("--workers", type=int, default=8, help="Concurrent workers for get_series_info (default 8)")
     parser.add_argument("--limit", type=int, default=0, help="Optional limit on series count (0 = all)")
@@ -705,6 +882,8 @@ def _cli():
 
     if args.clear:
         print(json.dumps(clear_stevetv_db(db_path=args.db), indent=2))
+    if args.delta:
+        print(json.dumps(sync_daily_delta(db_path=args.db, force_refresh=True, max_workers=args.workers), indent=2))
     if args.movies:
         print(json.dumps(sync_movies(db_path=args.db, category_ids=cats, force_refresh=args.refresh), indent=2))
     if args.series:
@@ -720,7 +899,7 @@ def _cli():
                 indent=2,
             )
         )
-    if args.stats or not (args.clear or args.movies or args.series):
+    if args.stats or not (args.clear or args.delta or args.movies or args.series):
         print(json.dumps(db_stats(db_path=args.db), indent=2))
 
 
