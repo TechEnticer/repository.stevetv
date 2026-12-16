@@ -36,6 +36,7 @@ from stevetv import (
     epg_url,
 )
 from kodiutils import ADDON, log, profile_path, get_setting, get_bool
+from db_sync import sync_movies, sync_series, clear_stevetv_db, db_stats
 
 HANDLE = int(sys.argv[1])
 BASE_URL = sys.argv[0]
@@ -280,6 +281,9 @@ def action_root():
         ("PVR / LiveTV Setup (M3U + EPG)", build_url(action="pvr_setup"), True),
         ("Export Movies to Library", build_url(action="export_movies"), True),
         ("Export Series to Library", build_url(action="export_series"), True),
+        ("Fast DB Sync: Movies to Library (No Files)", build_url(action="db_sync_movies"), False),
+        ("Fast DB Sync: TV Series to Library (No Files)", build_url(action="db_sync_series"), False),
+        ("Fast DB Sync: Remove SteveTV DB Entries", build_url(action="db_clear"), False),
         ("Settings", build_url(action="settings"), True),
     ]
     icon = os.path.join(ADDON_PATH, "icon.png")
@@ -1105,6 +1109,89 @@ def action_export_series():
     finish()
 
 
+def action_db_sync_movies():
+    cats = vod_categories()
+    labels = ["ALL MOVIES (Instant, Zero Files)"] + [c.get("category_name", "Cat") for c in cats]
+    sel = xbmcgui.Dialog().multiselect("Fast DB Sync Movies - Choose Categories", labels)
+    if sel is None or not sel:
+        finish()
+        return
+    cat_ids = None if 0 in sel else [cats[i - 1].get("category_id") for i in sel if i > 0]
+    pd = xbmcgui.DialogProgress()
+    pd.create("SteveTV", "Syncing Movies directly to Kodi database...")
+
+    def _cb(pct, msg):
+        pd.update(pct, msg)
+        return pd.iscanceled()
+
+    res = sync_movies(category_ids=cat_ids, progress_cb=_cb)
+    pd.close()
+    xbmcgui.Dialog().notification(
+        "SteveTV",
+        "DB Movies: +{} added ({} already present)".format(res["inserted"], res["skipped"]),
+        xbmcgui.NOTIFICATION_INFO,
+        6000,
+    )
+    try:
+        xbmc.executebuiltin("Container.Refresh")
+    except Exception:
+        pass
+    finish()
+
+
+def action_db_sync_series():
+    cats = series_categories()
+    labels = ["ALL CATEGORIES (Resumable)"] + [c.get("category_name", "Cat") for c in cats]
+    sel = xbmcgui.Dialog().multiselect("Fast DB Sync TV Series - Choose Categories", labels)
+    if sel is None or not sel:
+        finish()
+        return
+    cat_ids = None if 0 in sel else [cats[i - 1].get("category_id") for i in sel if i > 0]
+    pd = xbmcgui.DialogProgress()
+    pd.create("SteveTV", "Syncing TV Series directly to Kodi database...")
+
+    def _cb(pct, msg):
+        pd.update(pct, msg)
+        return pd.iscanceled()
+
+    res = sync_series(category_ids=cat_ids, max_workers=8, progress_cb=_cb)
+    pd.close()
+    xbmcgui.Dialog().notification(
+        "SteveTV",
+        "DB Series: +{} shows, +{} episodes".format(res["shows_added"], res["episodes_added"]),
+        xbmcgui.NOTIFICATION_INFO,
+        6000,
+    )
+    try:
+        xbmc.executebuiltin("Container.Refresh")
+    except Exception:
+        pass
+    finish()
+
+
+def action_db_clear():
+    stats = db_stats()
+    ok = xbmcgui.Dialog().yesno(
+        "SteveTV Fast DB Sync",
+        "Remove all SteveTV virtual library entries ({} DB files)?\nYour local movie/TV files are untouched.".format(
+            stats.get("stevetv_db_files", 0)
+        ),
+    )
+    if not ok:
+        finish()
+        return
+    res = clear_stevetv_db()
+    xbmcgui.Dialog().notification(
+        "SteveTV",
+        "Removed {} movies, {} shows, {} eps".format(
+            res["removed_movies"], res["removed_shows"], res["removed_episodes"]
+        ),
+        xbmcgui.NOTIFICATION_INFO,
+        6000,
+    )
+    finish()
+
+
 def action_settings():
     ADDON.openSettings()
     finish()
@@ -1177,6 +1264,12 @@ def main():
             action_export_movies()
         elif action == "export_series":
             action_export_series()
+        elif action == "db_sync_movies":
+            action_db_sync_movies()
+        elif action == "db_sync_series":
+            action_db_sync_series()
+        elif action == "db_clear":
+            action_db_clear()
         elif action == "settings":
             action_settings()
         else:
