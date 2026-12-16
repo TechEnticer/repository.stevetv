@@ -2,6 +2,8 @@
 
 GitHub Pages-hosted Kodi repository for **SteveTV** (`plugin.video.stevetv`).
 
+> **Requirement:** This plugin requires an active IPTV account at **https://stevetv.com.au/**.
+
 - **Repository URL (Kodi File Manager):** `https://techenticer.github.io/repository.stevetv/`
 - **Direct Repo Zip:** `https://techenticer.github.io/repository.stevetv/repository.stevetv-1.0.0.zip`
 - **GitHub Source:** `https://github.com/TechEnticer/repository.stevetv`
