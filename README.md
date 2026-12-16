@@ -1,20 +1,74 @@
 # SteveTV Kodi Repository
 
-Official Kodi repository for **SteveTV** (`plugin.video.stevetv`).
+GitHub Pages-hosted Kodi repository for **SteveTV** (`plugin.video.stevetv`).
 
-## Install in Kodi
+- **Repository URL (Kodi File Manager):** `https://techenticer.github.io/repository.stevetv/`
+- **Direct Repo Zip:** `https://techenticer.github.io/repository.stevetv/repository.stevetv-1.0.0.zip`
+- **GitHub Source:** `https://github.com/TechEnticer/repository.stevetv`
 
-1. Open Kodi -> **Settings -> File manager -> Add source**
-2. Add URL: `https://techenticer.github.io/repository.stevetv/` (name it `SteveTV`)
-3. Go to **Add-ons -> Install from zip file** -> `SteveTV` -> select `repository.stevetv-1.0.0.zip`
-4. Go to **Add-ons -> Install from repository -> SteveTV Repository -> Video add-ons -> SteveTV** -> **Install**
-5. Open **SteveTV -> Settings -> Account** and enter your SteveTV username & password.
+---
 
-## Rebuilding after addon updates
+## 1. Install in Kodi (any device)
 
-1. Update files inside `plugin.video.stevetv/` (and bump `version` in `addon.xml`).
-2. Run:
+1. Open Kodi -> **Settings** (gear icon) -> **System** -> **Add-ons** -> enable **Unknown sources**.
+2. Go back to **Settings** -> **File manager** -> **Add source**.
+3. Click **\<None\>**, enter:
+   ```text
+   https://techenticer.github.io/repository.stevetv/
+   ```
+   Name it `SteveTV` and click **OK**.
+4. Go to **Add-ons** -> **Install from zip file** (package icon top-left) -> select **SteveTV** -> select **`repository.stevetv-1.0.0.zip`**.
+   *(Wait for the "SteveTV Repository Add-on installed" notification.)*
+5. Go to **Add-ons** -> **Install from repository** -> **SteveTV Repository** -> **Video add-ons** -> **SteveTV** -> **Install**.
+
+*(Alternative: download `repository.stevetv-1.0.0.zip` directly on the device and choose it via **Install from zip file**.)*
+
+---
+
+## 2. Configure Your Account
+
+1. Open **Add-ons** -> **Video add-ons** -> highlight **SteveTV** -> open **Settings** (or press `C` / long-press -> **Settings**).
+2. Under **Account**:
+   - **Server URL:** `http://live.stevetv.com.au`
+   - **Username:** enter your SteveTV username
+   - **Password:** enter your SteveTV password
+   - **Live stream format:** `m3u8` (default) or `ts`
+3. Click **OK**.
+
+---
+
+## 3. Optional: Live TV Guide via IPTV Merge / PVR
+
+1. Install **PVR IPTV Simple Client** and **IPTV Merge** (`plugin.program.iptv.merge`, from the SlyGuy repository).
+2. Inside **SteveTV**, run the **IPTV Merge** setup action to register the live channel playlist and XMLTV EPG automatically.
+
+---
+
+## 4. Updating & Rebuilding the Repository
+
+Local working copy: `/home/steve/kodi-repos/repository.stevetv/`
+
+1. Edit the add-on files inside `plugin.video.stevetv/`.
+2. Increment `version="..."` in `plugin.video.stevetv/addon.xml` (Kodi only auto-updates when the version number increases).
+3. Make sure **no personal credentials** are written into `plugin.video.stevetv/resources/settings.xml` (keep `username` and `password` `default=""`).
+4. Rebuild the zips, `addons.xml`, and MD5 checksum:
    ```bash
    python3 build_repo.py
    ```
-3. Commit and push to `main` — GitHub Pages updates automatically.
+5. Commit and push to `main`:
+   ```bash
+   git add .
+   git commit -m "Update plugin.video.stevetv to vX.Y.Z"
+   git push
+   ```
+   GitHub Pages republishes `https://techenticer.github.io/repository.stevetv/` automatically (~30–60 seconds).
+
+---
+
+## 5. Troubleshooting
+
+- **Can't see `repository.stevetv-1.0.0.zip` in File manager:** Check the source URL has the trailing slash (`https://techenticer.github.io/repository.stevetv/`).
+- **Add-on won't install / update:** Force a repository refresh in **Add-ons -> Install from repository** (open context menu on **SteveTV Repository** -> **Check for updates**).
+- **Verify hosted endpoints:**
+  - `https://techenticer.github.io/repository.stevetv/zips/addons.xml`
+  - `https://techenticer.github.io/repository.stevetv/zips/addons.xml.md5`
