@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<settings>
+  <category label="Account">
+    <setting id="server_url" label="Server URL" type="text" default="http://live.stevetv.com.au"/>
+    <setting id="username" label="Username" type="text" default=""/>
+    <setting id="password" label="Password" type="text" default="" option="hidden"/>
+    <setting id="output_format" label="Live stream format" type="select" values="m3u8|ts" default="m3u8"/>
+  </category>
+  <category label="IPTV Merge">
+    <setting id="merge_category_ids" label="Live Category IDs to export (blank = all)" type="text" default=""/>
+    <setting id="merge_skip_adult_offline" label="Exclude Adult / Test / Offline categories when exporting all" type="bool" default="true"/>
+    <setting id="merge_use_plugin_urls" label="Route Live TV playback through SteveTV plugin URLs" type="bool" default="false"/>
+  </category>
+  <category label="Library">
+    <setting id="movies_library_path" label="Movies library folder (blank = addon_data/library/movies)" type="folder" default=""/>
+    <setting id="series_library_path" label="TV Shows library folder (blank = addon_data/library/tvshows)" type="folder" default=""/>
+    <setting id="library_path" label="Legacy combined library folder (fallback if above blank)" type="folder" default=""/>
+    <setting id="export_batch" label="Movies per batch (0 = all)" type="number" default="0"/>
+  </category>
+  <category label="EPG / PVR">
+    <setting id="epg_url" label="(read-only) EPG URL" type="text" default="http://live.stevetv.com.au/xmltv.php?username=USERNAME&amp;password=PASSWORD" enable="false"/>
+  </category>
+</settings>

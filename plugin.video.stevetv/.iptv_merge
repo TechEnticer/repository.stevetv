@@ -1,0 +1,4 @@
+{
+    "playlist": "plugin://$ID/?action=merge_playlist&output=$FILE",
+    "epg": "plugin://$ID/?action=merge_epg"
+}

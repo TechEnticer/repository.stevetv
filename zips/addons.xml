@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<addons>
+<addon id="repository.stevetv" name="SteveTV Repository" version="1.0.0" provider-name="Steve">
+  <extension point="xbmc.addon.repository" name="SteveTV Repository">
+    <dir>
+      <info compressed="false">https://techenticer.github.io/repository.stevetv/zips/addons.xml</info>
+      <checksum>https://techenticer.github.io/repository.stevetv/zips/addons.xml.md5</checksum>
+      <datadir zip="true">https://techenticer.github.io/repository.stevetv/zips/</datadir>
+    </dir>
+  </extension>
+  <extension point="xbmc.addon.metadata">
+    <summary>SteveTV Kodi Add-on Repository</summary>
+    <description>Official repository for SteveTV Kodi add-ons and updates.</description>
+    <platform>all</platform>
+    <assets>
+      <icon>icon.png</icon>
+    </assets>
+  </extension>
+</addon>
+<addon id="plugin.video.stevetv" name="SteveTV" version="1.0.1" provider-name="Steve">
+  <requires>
+    <import addon="xbmc.python" version="3.0.0"/>
+  </requires>
+  <extension point="xbmc.python.pluginsource" library="default.py">
+    <provides>video</provides>
+  </extension>
+  <extension point="xbmc.addon.metadata">
+    <summary>SteveTV IPTV - Live TV, Movies, Series via Xtream Codes</summary>
+    <description>SteveTV plugin for Kodi. Browse Live TV channels, VOD movies and TV series from your SteveTV (Xtream Codes) account. Exports an M3U playlist with EPG for use with the PVR IPTV Simple Client, and can populate the Kodi video library from streamed content.</description>
+    <platform>all</platform>
+    <assets>
+      <icon>icon.png</icon>
+    </assets>
+    <license>GPL-2.0</license>
+  </extension>
+</addon>
+</addons>
