@@ -1109,7 +1109,20 @@ def action_export_series():
     finish()
 
 
+def _guard_not_scanning():
+    if xbmc.getCondVisibility("Library.IsScanningVideo"):
+        xbmcgui.Dialog().ok(
+            "SteveTV Fast DB Sync",
+            "Kodi is currently scanning the video library.\nPlease wait for the scan to finish before syncing.",
+        )
+        return False
+    return True
+
+
 def action_db_sync_movies():
+    if not _guard_not_scanning():
+        finish()
+        return
     cats = vod_categories()
     labels = ["ALL MOVIES (Instant, Zero Files)"] + [c.get("category_name", "Cat") for c in cats]
     sel = xbmcgui.Dialog().multiselect("Fast DB Sync Movies - Choose Categories", labels)
@@ -1140,6 +1153,9 @@ def action_db_sync_movies():
 
 
 def action_db_sync_series():
+    if not _guard_not_scanning():
+        finish()
+        return
     cats = series_categories()
     labels = ["ALL CATEGORIES (Resumable)"] + [c.get("category_name", "Cat") for c in cats]
     sel = xbmcgui.Dialog().multiselect("Fast DB Sync TV Series - Choose Categories", labels)
@@ -1170,6 +1186,9 @@ def action_db_sync_series():
 
 
 def action_db_clear():
+    if not _guard_not_scanning():
+        finish()
+        return
     stats = db_stats()
     ok = xbmcgui.Dialog().yesno(
         "SteveTV Fast DB Sync",

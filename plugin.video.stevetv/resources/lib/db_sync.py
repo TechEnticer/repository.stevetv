@@ -400,12 +400,12 @@ def sync_series(
     cache_dir = _series_info_cache_dir()
 
     now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    conn = _connect(db_path)
     shows_added = 0
     eps_added = 0
     eps_skipped = 0
     errors = 0
 
+    conn = _connect(db_path)
     try:
         cur = conn.cursor()
         id_path = _ensure_plugin_path(cur, now_str)
@@ -422,153 +422,29 @@ def sync_series(
             ).fetchall()
         }
         gmap = _genre_cache(cur)
+        conn.commit()
+    finally:
+        conn.close()
 
-        total = len(shows)
-        completed = 0
-        cancelled = False
+    valid_shows = [sh for sh in shows if sh.get("series_id")]
+    total = len(valid_shows)
+    completed = 0
+    cancelled = False
+    batch_size = 50
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
+        for start in range(0, total, batch_size):
+            chunk = valid_shows[start : start + batch_size]
             futures = {
                 pool.submit(_fetch_series_info_cached, base_url, user, pw, sh["series_id"], cache_dir): sh
-                for sh in shows
-                if sh.get("series_id")
+                for sh in chunk
             }
+            fetched = []
             for fut in concurrent.futures.as_completed(futures):
                 sh = futures[fut]
                 completed += 1
                 sid, info, _from_cache = fut.result()
-                if not isinstance(info, dict) or "_error" in info:
-                    errors += 1
-                    continue
-
-                episodes_data = info.get("episodes") if isinstance(info.get("episodes"), dict) else {}
-                if not episodes_data:
-                    continue
-
-                show_info = info.get("info") if isinstance(info.get("info"), dict) else {}
-                title = str(sh.get("name") or show_info.get("name") or f"Series {sid}").strip()
-                plot = str(show_info.get("plot") or sh.get("plot") or "").strip()
-                genre_raw = str(show_info.get("genre") or sh.get("genre") or "").strip()
-                genre_kodi = " / ".join(p.strip() for p in re.split(r"[,/|]", genre_raw) if p.strip())
-                cover = str(show_info.get("cover") or sh.get("cover") or "").strip()
-                backdrop = ""
-                bdrop_list = show_info.get("backdrop_path") or sh.get("backdrop_path") or []
-                if isinstance(bdrop_list, list) and bdrop_list:
-                    backdrop = str(bdrop_list[0] or "").strip()
-                year = _norm_year(sh.get("year") or show_info.get("releaseDate") or show_info.get("release_date"))
-                premiered = _norm_date(show_info.get("releaseDate") or show_info.get("release_date"), year)
-
-                id_show = existing_shows.get(title)
-                if id_show is None:
-                    cur.execute(
-                        "INSERT INTO tvshow (c00, c01, c05, c08, c15) VALUES (?, ?, ?, ?, ?)",
-                        (title, plot, premiered, genre_kodi, title),
-                    )
-                    id_show = cur.lastrowid
-                    existing_shows[title] = id_show
-                    cur.execute("INSERT OR IGNORE INTO tvshowlinkpath (idShow, idPath) VALUES (?, ?)", (id_show, id_path))
-
-                    rval = _parse_rating(show_info.get("rating") or sh.get("rating"))
-                    if rval is not None:
-                        cur.execute(
-                            "INSERT INTO rating (media_id, media_type, rating_type, rating, votes) VALUES (?, 'tvshow', 'default', ?, 0)",
-                            (id_show, rval),
-                        )
-                        cur.execute("UPDATE tvshow SET c04 = ? WHERE idShow = ?", (cur.lastrowid, id_show))
-
-                    if cover:
-                        cur.execute(
-                            "INSERT INTO art (media_id, media_type, type, url) VALUES (?, 'tvshow', 'poster', ?)",
-                            (id_show, cover),
-                        )
-                    if backdrop:
-                        cur.execute(
-                            "INSERT INTO art (media_id, media_type, type, url) VALUES (?, 'tvshow', 'fanart', ?)",
-                            (id_show, backdrop),
-                        )
-                    _link_genres(cur, gmap, genre_raw, "tvshow", id_show)
-                    shows_added += 1
-
-                # Ensure season -1 ("All seasons") and individual seasons exist
-                season_map = {
-                    snum: sid_row
-                    for sid_row, snum in cur.execute(
-                        "SELECT idSeason, season FROM seasons WHERE idShow = ?", (id_show,)
-                    ).fetchall()
-                }
-                if -1 not in season_map:
-                    cur.execute("INSERT INTO seasons (idShow, season, name) VALUES (?, -1, '')", (id_show,))
-                    season_map[-1] = cur.lastrowid
-
-                for sn, eps in episodes_data.items():
-                    if not isinstance(eps, list) or not eps:
-                        continue
-                    season_num = int(sn) if str(sn).isdigit() else 1
-                    id_season = season_map.get(season_num)
-                    if id_season is None:
-                        cur.execute(
-                            "INSERT INTO seasons (idShow, season, name) VALUES (?, ?, ?)",
-                            (id_show, season_num, f"Season {season_num}"),
-                        )
-                        id_season = cur.lastrowid
-                        season_map[season_num] = id_season
-
-                    for ep in eps:
-                        eid = ep.get("id")
-                        if not eid:
-                            continue
-                        ext = (ep.get("container_extension") or "mp4").strip() or "mp4"
-                        fname = f"?action=play_series&sid={eid}&ext={ext}"
-                        if fname in existing_files:
-                            eps_skipped += 1
-                            continue
-
-                        ep_num = str(ep.get("episode_num") or "0")
-                        ep_title = str(ep.get("title") or f"Episode {ep_num}").strip()
-                        epinfo = ep.get("info") if isinstance(ep.get("info"), dict) else {}
-                        ep_plot = str(epinfo.get("plot") or "").strip()
-                        ep_aired = _norm_date(epinfo.get("releasedate") or epinfo.get("air_date"))
-                        ep_thumb = str(epinfo.get("movie_image") or cover or "").strip()
-                        try:
-                            ep_runtime = int(epinfo.get("duration_secs") or 0)
-                        except Exception:
-                            ep_runtime = 0
-
-                        cur.execute(
-                            "INSERT INTO files (idPath, strFilename, dateAdded) VALUES (?, ?, ?)",
-                            (id_path, fname, now_str),
-                        )
-                        id_file = cur.lastrowid
-                        existing_files[fname] = id_file
-
-                        full_url = PLUGIN_BASE_PATH + fname
-                        cur.execute(
-                            "INSERT INTO episode (idFile, c00, c01, c05, c09, c12, c13, c15, c16, c17, c18, c19, idShow, idSeason) "
-                            "VALUES (?, ?, ?, ?, ?, ?, ?, -1, -1, -1, ?, ?, ?, ?)",
-                            (
-                                id_file,
-                                ep_title,
-                                ep_plot,
-                                ep_aired,
-                                str(ep_runtime) if ep_runtime > 0 else "",
-                                str(season_num),
-                                ep_num,
-                                full_url,
-                                id_path,
-                                id_show,
-                                id_season,
-                            ),
-                        )
-                        id_ep = cur.lastrowid
-                        if ep_thumb:
-                            cur.execute(
-                                "INSERT INTO art (media_id, media_type, type, url) VALUES (?, 'episode', 'thumb', ?)",
-                                (id_ep, ep_thumb),
-                            )
-                        eps_added += 1
-
-                if completed % 50 == 0:
-                    conn.commit()
+                fetched.append((sh, sid, info))
                 if progress_cb and (completed % 10 == 0 or completed == total):
                     pct = 5 + int(completed * 95 / max(total, 1))
                     if progress_cb(pct, f"Series {completed}/{total}: +{shows_added} shows, +{eps_added} eps"):
@@ -577,11 +453,145 @@ def sync_series(
                             pending.cancel()
                         break
 
-            if cancelled:
+            # Hold SQLite write lock only for the brief local insert of this batch (<50ms)
+            conn = _connect(db_path)
+            try:
+                cur = conn.cursor()
+                for sh, sid, info in fetched:
+                    if not isinstance(info, dict) or "_error" in info:
+                        errors += 1
+                        continue
+
+                    episodes_data = info.get("episodes") if isinstance(info.get("episodes"), dict) else {}
+                    if not episodes_data:
+                        continue
+
+                    show_info = info.get("info") if isinstance(info.get("info"), dict) else {}
+                    title = str(sh.get("name") or show_info.get("name") or f"Series {sid}").strip()
+                    plot = str(show_info.get("plot") or sh.get("plot") or "").strip()
+                    genre_raw = str(show_info.get("genre") or sh.get("genre") or "").strip()
+                    genre_kodi = " / ".join(p.strip() for p in re.split(r"[,/|]", genre_raw) if p.strip())
+                    cover = str(show_info.get("cover") or sh.get("cover") or "").strip()
+                    backdrop = ""
+                    bdrop_list = show_info.get("backdrop_path") or sh.get("backdrop_path") or []
+                    if isinstance(bdrop_list, list) and bdrop_list:
+                        backdrop = str(bdrop_list[0] or "").strip()
+                    year = _norm_year(sh.get("year") or show_info.get("releaseDate") or show_info.get("release_date"))
+                    premiered = _norm_date(show_info.get("releaseDate") or show_info.get("release_date"), year)
+
+                    id_show = existing_shows.get(title)
+                    if id_show is None:
+                        cur.execute(
+                            "INSERT INTO tvshow (c00, c01, c05, c08, c15) VALUES (?, ?, ?, ?, ?)",
+                            (title, plot, premiered, genre_kodi, title),
+                        )
+                        id_show = cur.lastrowid
+                        existing_shows[title] = id_show
+                        cur.execute("INSERT OR IGNORE INTO tvshowlinkpath (idShow, idPath) VALUES (?, ?)", (id_show, id_path))
+
+                        rval = _parse_rating(show_info.get("rating") or sh.get("rating"))
+                        if rval is not None:
+                            cur.execute(
+                                "INSERT INTO rating (media_id, media_type, rating_type, rating, votes) VALUES (?, 'tvshow', 'default', ?, 0)",
+                                (id_show, rval),
+                            )
+                            cur.execute("UPDATE tvshow SET c04 = ? WHERE idShow = ?", (cur.lastrowid, id_show))
+
+                        if cover:
+                            cur.execute(
+                                "INSERT INTO art (media_id, media_type, type, url) VALUES (?, 'tvshow', 'poster', ?)",
+                                (id_show, cover),
+                            )
+                        if backdrop:
+                            cur.execute(
+                                "INSERT INTO art (media_id, media_type, type, url) VALUES (?, 'tvshow', 'fanart', ?)",
+                                (id_show, backdrop),
+                            )
+                        _link_genres(cur, gmap, genre_raw, "tvshow", id_show)
+                        shows_added += 1
+
+                    season_map = {
+                        snum: sid_row
+                        for sid_row, snum in cur.execute(
+                            "SELECT idSeason, season FROM seasons WHERE idShow = ?", (id_show,)
+                        ).fetchall()
+                    }
+                    if -1 not in season_map:
+                        cur.execute("INSERT INTO seasons (idShow, season, name) VALUES (?, -1, '')", (id_show,))
+                        season_map[-1] = cur.lastrowid
+
+                    for sn, eps in episodes_data.items():
+                        if not isinstance(eps, list) or not eps:
+                            continue
+                        season_num = int(sn) if str(sn).isdigit() else 1
+                        id_season = season_map.get(season_num)
+                        if id_season is None:
+                            cur.execute(
+                                "INSERT INTO seasons (idShow, season, name) VALUES (?, ?, ?)",
+                                (id_show, season_num, f"Season {season_num}"),
+                            )
+                            id_season = cur.lastrowid
+                            season_map[season_num] = id_season
+
+                        for ep in eps:
+                            eid = ep.get("id")
+                            if not eid:
+                                continue
+                            ext = (ep.get("container_extension") or "mp4").strip() or "mp4"
+                            fname = f"?action=play_series&sid={eid}&ext={ext}"
+                            if fname in existing_files:
+                                eps_skipped += 1
+                                continue
+
+                            ep_num = str(ep.get("episode_num") or "0")
+                            ep_title = str(ep.get("title") or f"Episode {ep_num}").strip()
+                            epinfo = ep.get("info") if isinstance(ep.get("info"), dict) else {}
+                            ep_plot = str(epinfo.get("plot") or "").strip()
+                            ep_aired = _norm_date(epinfo.get("releasedate") or epinfo.get("air_date"))
+                            ep_thumb = str(epinfo.get("movie_image") or cover or "").strip()
+                            try:
+                                ep_runtime = int(epinfo.get("duration_secs") or 0)
+                            except Exception:
+                                ep_runtime = 0
+
+                            cur.execute(
+                                "INSERT INTO files (idPath, strFilename, dateAdded) VALUES (?, ?, ?)",
+                                (id_path, fname, now_str),
+                            )
+                            id_file = cur.lastrowid
+                            existing_files[fname] = id_file
+
+                            full_url = PLUGIN_BASE_PATH + fname
+                            cur.execute(
+                                "INSERT INTO episode (idFile, c00, c01, c05, c09, c12, c13, c15, c16, c17, c18, c19, idShow, idSeason) "
+                                "VALUES (?, ?, ?, ?, ?, ?, ?, -1, -1, -1, ?, ?, ?, ?)",
+                                (
+                                    id_file,
+                                    ep_title,
+                                    ep_plot,
+                                    ep_aired,
+                                    str(ep_runtime) if ep_runtime > 0 else "",
+                                    str(season_num),
+                                    ep_num,
+                                    full_url,
+                                    id_path,
+                                    id_show,
+                                    id_season,
+                                ),
+                            )
+                            id_ep = cur.lastrowid
+                            if ep_thumb:
+                                cur.execute(
+                                    "INSERT INTO art (media_id, media_type, type, url) VALUES (?, 'episode', 'thumb', ?)",
+                                    (id_ep, ep_thumb),
+                                )
+                            eps_added += 1
                 conn.commit()
-        conn.commit()
-    finally:
-        conn.close()
+            finally:
+                conn.close()
+
+            if cancelled:
+                break
 
     return {
         "db_path": db_path,
