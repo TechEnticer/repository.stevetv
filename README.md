@@ -9,13 +9,19 @@ GitHub Pages-hosted Kodi repository for **SteveTV** (`plugin.video.stevetv`) and
 - **GitHub Source:** `https://github.com/TechEnticer/repository.stevetv`
 
 ### Included Repositories & Add-ons
-- `repository.stevetv` (`1.0.0`) & `plugin.video.stevetv` (`1.0.4`)
+- `repository.stevetv` (`1.0.0`)
+- `plugin.video.stevetv` (`1.0.4`) — SteveTV IPTV + Kodi DB Sync
+- `plugin.program.stevetv.wizard` (`1.0.0`) — **SteveTV Restore Wizard** (one-click restore of companion repos, add-ons, Arctic Zephyr skin, home menu, OzWeather, and SteveTV setup on a fresh Kodi install)
 - `repository.aussieaddons` (`1.2.0`) — Aussie Add-ons
 - `repository.elementumorg` (`0.0.9`) — ElementumOrg
 - `repository.slyguy` (`0.0.9`) — SlyGuy Repository
 - `repository.yt.unofficial` (`2.0.7`) — YouTube (Unofficial)
 
-All hosted repositories can be installed either directly from the root URL in **Install from zip file** (`index.html`), or inside Kodi under **Install from repository -> SteveTV Repository -> Add-on repository**.
+### Fresh Kodi Reinstall Flow
+1. In Kodi **Settings -> File Manager -> Add source**, add `https://techenticer.github.io/repository.stevetv/`
+2. **Add-ons -> Install from zip file** -> select **`repository.stevetv-1.0.0.zip`**
+3. **Add-ons -> Install from repository -> SteveTV Repository -> Program add-ons -> SteveTV Restore Wizard**
+4. Open **SteveTV Restore Wizard** and run **Restore Full SteveTV Experience (All Steps)**.
 
 ---
 

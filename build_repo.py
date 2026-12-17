@@ -10,7 +10,7 @@ import zipfile
 ROOT = os.path.dirname(os.path.abspath(__file__))
 ZIPS_DIR = os.path.join(ROOT, "zips")
 EXTERNAL_ZIPS_DIR = os.path.join(ROOT, "external-zips")
-ADDONS = ["repository.stevetv", "plugin.video.stevetv"]
+ADDONS = ["repository.stevetv", "plugin.video.stevetv", "plugin.program.stevetv.wizard"]
 EXCLUDED_DIRS = {"__pycache__", ".git"}
 EXCLUDED_EXTS = (".pyc", ".pyo")
 

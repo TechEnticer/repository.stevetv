@@ -1,0 +1,52 @@
+<settings version="2">
+    <setting id="Location1BOM">Ringwood, VIC 3134 (r1r2bu9)</setting>
+    <setting id="Location1ClosestRadar">Melbourne - IDR023</setting>
+    <setting id="Location2BOM" default="true" />
+    <setting id="Location2ClosestRadar" default="true" />
+    <setting id="Location3BOM" default="true" />
+    <setting id="Location3ClosestRadar" default="true" />
+    <setting id="Location4BOM" default="true" />
+    <setting id="Location4ClosestRadar" default="true" />
+    <setting id="Location5BOM" default="true" />
+    <setting id="Location5ClosestRadar" default="true" />
+    <setting id="Location6BOM" default="true" />
+    <setting id="Location6ClosestRadar" default="true" />
+    <setting id="Location1BOMGeoHash">r1r2bu9</setting>
+    <setting id="Location2BOMGeoHash" default="true" />
+    <setting id="Location3BOMGeoHash" default="true" />
+    <setting id="Location4BOMGeoHash" default="true" />
+    <setting id="Location5BOMGeoHash" default="true" />
+    <setting id="Location6BOMGeoHash" default="true" />
+    <setting id="Location1Lat">-37.81150817871094</setting>
+    <setting id="Location1Lon">145.23033142089844</setting>
+    <setting id="Location2Lat" default="true" />
+    <setting id="Location2Lon" default="true" />
+    <setting id="Location3Lat" default="true" />
+    <setting id="Location3Lon" default="true" />
+    <setting id="Location4Lat" default="true" />
+    <setting id="Location4Lon" default="true" />
+    <setting id="Location5Lat" default="true" />
+    <setting id="Location5Lon" default="true" />
+    <setting id="Location6Lat" default="true" />
+    <setting id="Location6Lon" default="true" />
+    <setting id="Radar1Lat">-37.86</setting>
+    <setting id="Radar1Lon">144.76</setting>
+    <setting id="Radar2Lat" default="true" />
+    <setting id="Radar2Lon" default="true" />
+    <setting id="Radar3Lat" default="true" />
+    <setting id="Radar3Lon" default="true" />
+    <setting id="Radar4Lat" default="true" />
+    <setting id="Radar4Lon" default="true" />
+    <setting id="Radar5Lat" default="true" />
+    <setting id="Radar5Lon" default="true" />
+    <setting id="Radar6Lat" default="true" />
+    <setting id="Radar6Lon" default="true" />
+    <setting id="ExtendedFeaturesToggle" default="true">false</setting>
+    <setting id="Radar1" default="true" />
+    <setting id="Radar2" default="true" />
+    <setting id="Radar3" default="true" />
+    <setting id="Radar4" default="true" />
+    <setting id="Radar5" default="true" />
+    <setting id="Radar6" default="true" />
+    <setting id="PurgeRadarBackgroundsOnNextRefresh" default="true">false</setting>
+</settings>

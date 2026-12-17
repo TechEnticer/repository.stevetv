@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<addon id="plugin.program.stevetv.wizard" name="SteveTV Restore Wizard" version="1.0.0" provider-name="Steve">
+  <requires>
+    <import addon="xbmc.python" version="3.0.0"/>
+  </requires>
+  <extension point="xbmc.python.pluginsource" library="default.py">
+    <provides>executable</provides>
+  </extension>
+  <extension point="xbmc.addon.metadata">
+    <summary>Restore the complete SteveTV Kodi experience on a fresh install</summary>
+    <description>Installs companion repositories (SlyGuy, Aussie Add-ons, ElementumOrg, YouTube Unofficial), restores core add-ons, applies the Arctic: Zephyr - Reloaded skin, SteveTV home menu and OzWeather layout, and guides you through SteveTV account and IPTV Merge setup.</description>
+    <platform>all</platform>
+    <assets>
+      <icon>icon.png</icon>
+    </assets>
+    <license>GPL-2.0</license>
+  </extension>
+</addon>
