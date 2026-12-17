@@ -1,12 +1,21 @@
 # SteveTV Kodi Repository
 
-GitHub Pages-hosted Kodi repository for **SteveTV** (`plugin.video.stevetv`).
+GitHub Pages-hosted Kodi repository for **SteveTV** (`plugin.video.stevetv`) and bundled companion add-on repositories.
 
-> **Requirement:** This plugin requires an active IPTV account at **https://stevetv.com.au/**.
+> **Requirement:** `plugin.video.stevetv` requires an active IPTV account at **https://stevetv.com.au/**.
 
 - **Repository URL (Kodi File Manager):** `https://techenticer.github.io/repository.stevetv/`
 - **Direct Repo Zip:** `https://techenticer.github.io/repository.stevetv/repository.stevetv-1.0.0.zip`
 - **GitHub Source:** `https://github.com/TechEnticer/repository.stevetv`
+
+### Included Repositories & Add-ons
+- `repository.stevetv` (`1.0.0`) & `plugin.video.stevetv` (`1.0.4`)
+- `repository.aussieaddons` (`1.2.0`) — Aussie Add-ons
+- `repository.elementumorg` (`0.0.9`) — ElementumOrg
+- `repository.slyguy` (`0.0.9`) — SlyGuy Repository
+- `repository.yt.unofficial` (`2.0.7`) — YouTube (Unofficial)
+
+All hosted repositories can be installed either directly from the root URL in **Install from zip file** (`index.html`), or inside Kodi under **Install from repository -> SteveTV Repository -> Add-on repository**.
 
 ---
 
