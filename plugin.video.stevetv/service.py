@@ -15,6 +15,7 @@ if LIB_PATH not in sys.path:
 
 from db_sync import db_stats, last_delta_sync_info, sync_daily_delta
 from kodiutils import get_bool, get_setting, log
+from vod_proxy import start_vod_proxy, stop_vod_proxy
 
 
 def _interval_seconds():
@@ -74,13 +75,21 @@ def _maybe_run_delta(monitor):
 
 def main():
     monitor = xbmc.Monitor()
-    # Wait 25s after Kodi boot so skin/library finishes initializing
-    if monitor.waitForAbort(25):
-        return
-    while not monitor.abortRequested():
-        _maybe_run_delta(monitor)
-        if monitor.waitForAbort(3600):
-            break
+    try:
+        port = start_vod_proxy()
+        log("VOD range proxy listening on 127.0.0.1:{}".format(port))
+    except Exception as exc:
+        log("VOD range proxy start error: {}".format(exc))
+    try:
+        # Wait 25s after Kodi boot so skin/library finishes initializing
+        if monitor.waitForAbort(25):
+            return
+        while not monitor.abortRequested():
+            _maybe_run_delta(monitor)
+            if monitor.waitForAbort(3600):
+                break
+    finally:
+        stop_vod_proxy()
 
 
 if __name__ == "__main__":

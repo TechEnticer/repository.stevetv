@@ -45,10 +45,22 @@ def _profile_dir():
 def find_myvideos_db(db_path=None):
     if db_path:
         return os.path.expanduser(db_path)
-    db_dir = xbmcvfs.translatePath("special://Database") if IN_KODI else os.path.join(_userdata_dir(), "Database")
-    candidates = glob.glob(os.path.join(db_dir, "MyVideos*.db"))
+    search_dirs = []
+    if IN_KODI:
+        for sp in ("special://database", "special://profile/Database", "special://userdata/Database"):
+            p = xbmcvfs.translatePath(sp)
+            if p and not p.startswith("special://"):
+                p = os.path.normpath(p)
+                if p not in search_dirs:
+                    search_dirs.append(p)
+    if not search_dirs:
+        search_dirs.append(os.path.join(_userdata_dir(), "Database"))
+
+    candidates = []
+    for db_dir in search_dirs:
+        candidates.extend(glob.glob(os.path.join(db_dir, "MyVideos*.db")))
     if not candidates:
-        raise FileNotFoundError(f"No MyVideos*.db found in {db_dir}")
+        raise FileNotFoundError(f"No MyVideos*.db found in {', '.join(search_dirs)}")
 
     def _ver(path):
         m = re.search(r"MyVideos(\d+)\.db$", path)
@@ -60,26 +72,27 @@ def find_myvideos_db(db_path=None):
 
 def backup_db(db_path):
     bak_path = db_path + ".bak-stevetv"
-    shutil.copy2(db_path, bak_path)
+    # copyfile avoids Android FUSE PermissionError on copystat (utime/chmod)
+    shutil.copyfile(db_path, bak_path)
     return bak_path
 
 
 def _load_creds():
     if IN_KODI:
         addon = xbmcaddon.Addon("plugin.video.stevetv")
-        return (
-            (addon.getSetting("server_url") or "http://live.stevetv.com.au").rstrip("/"),
-            addon.getSetting("username") or "",
-            addon.getSetting("password") or "",
-        )
-    settings_xml = os.path.join(_profile_dir(), "settings.xml")
-    root = ET.parse(settings_xml).getroot()
-    cfg = {el.attrib["id"]: (el.text or "") for el in root.findall("setting") if "id" in el.attrib}
-    return (
-        (cfg.get("server_url") or "http://live.stevetv.com.au").rstrip("/"),
-        cfg.get("username", ""),
-        cfg.get("password", ""),
-    )
+        base_url = (addon.getSetting("server_url") or "http://live.stevetv.com.au").rstrip("/")
+        user = (addon.getSetting("username") or "").strip()
+        pw = (addon.getSetting("password") or "").strip()
+    else:
+        settings_xml = os.path.join(_profile_dir(), "settings.xml")
+        root = ET.parse(settings_xml).getroot()
+        cfg = {el.attrib["id"]: (el.text or "") for el in root.findall("setting") if "id" in el.attrib}
+        base_url = (cfg.get("server_url") or "http://live.stevetv.com.au").rstrip("/")
+        user = (cfg.get("username") or "").strip()
+        pw = (cfg.get("password") or "").strip()
+    if not user or not pw:
+        raise ValueError("SteveTV username/password not configured in add-on settings.")
+    return base_url, user, pw
 
 
 def _api_call(base_url, user, pw, action, extra=None, timeout=30):
@@ -129,6 +142,38 @@ def _ensure_plugin_path(cur, now_str):
         (PLUGIN_BASE_PATH, now_str),
     )
     return cur.lastrowid
+
+
+def _migrate_legacy_filenames_cur(cur, id_path):
+    """Fix legacy '?action=...' strFilename rows so Kodi ConstructPath() resolves full plugin:// URLs."""
+    cur.execute(
+        "UPDATE files SET strFilename = ? || strFilename "
+        "WHERE idPath = ? "
+        "AND (strFilename LIKE '?action=play_vod%' OR strFilename LIKE '?action=play_series%') "
+        "AND NOT EXISTS ("
+        "  SELECT 1 FROM files f2 WHERE f2.idPath = files.idPath AND f2.strFilename = (? || files.strFilename)"
+        ")",
+        (PLUGIN_BASE_PATH, id_path, PLUGIN_BASE_PATH),
+    )
+    return cur.rowcount
+
+
+def migrate_stevetv_filenames(db_path=None, backup=True):
+    """Migrate existing '?action=...' SteveTV rows in files.strFilename to full plugin:// URLs."""
+    db_path = find_myvideos_db(db_path)
+    if backup:
+        backup_db(db_path)
+    conn = _connect(db_path)
+    updated = 0
+    try:
+        cur = conn.cursor()
+        row = cur.execute("SELECT idPath FROM path WHERE strPath = ?", (PLUGIN_BASE_PATH,)).fetchone()
+        if row:
+            updated = _migrate_legacy_filenames_cur(cur, row[0])
+            conn.commit()
+    finally:
+        conn.close()
+    return {"db_path": db_path, "updated": updated}
 
 
 def _genre_cache(cur):
@@ -232,6 +277,7 @@ def sync_movies(
     try:
         cur = conn.cursor()
         id_path = _ensure_plugin_path(cur, now_str)
+        _migrate_legacy_filenames_cur(cur, id_path)
         existing_files = {
             row[0] for row in cur.execute("SELECT strFilename FROM files WHERE idPath = ?", (id_path,)).fetchall()
         }
@@ -246,11 +292,12 @@ def sync_movies(
             if not sid:
                 continue
             ext = (s.get("container_extension") or "mp4").strip() or "mp4"
-            fname = f"?action=play_vod&sid={sid}&ext={ext}"
-            if fname in seen_filenames:
+            query_part = f"?action=play_vod&sid={sid}&ext={ext}"
+            full_url = PLUGIN_BASE_PATH + query_part
+            if full_url in seen_filenames or query_part in seen_filenames:
                 skipped += 1
                 continue
-            seen_filenames.add(fname)
+            seen_filenames.add(full_url)
 
             title = str(s.get("name") or s.get("title") or f"Movie {sid}").strip()
             plot = str(s.get("plot") or "").strip()
@@ -268,13 +315,13 @@ def sync_movies(
             except Exception:
                 runtime_sec = 0
 
+            # Kodi ConstructPath() returns strFilename verbatim when path.strPath is plugin://
             cur.execute(
                 "INSERT INTO files (idPath, strFilename, dateAdded) VALUES (?, ?, ?)",
-                (id_path, fname, now_str),
+                (id_path, full_url, now_str),
             )
             id_file = cur.lastrowid
 
-            full_url = PLUGIN_BASE_PATH + fname
             cur.execute(
                 "INSERT INTO movie (idFile, c00, c01, c06, c07, c10, c11, c14, c15, c16, c19, c22, c23, premiered) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -480,6 +527,7 @@ def sync_series(
     try:
         cur = conn.cursor()
         id_path = _ensure_plugin_path(cur, now_str)
+        _migrate_legacy_filenames_cur(cur, id_path)
         existing_files = {
             row[0]: row[1]
             for row in cur.execute("SELECT strFilename, idFile FROM files WHERE idPath = ?", (id_path,)).fetchall()
@@ -609,8 +657,9 @@ def sync_series(
                             if not eid:
                                 continue
                             ext = (ep.get("container_extension") or "mp4").strip() or "mp4"
-                            fname = f"?action=play_series&sid={eid}&ext={ext}"
-                            if fname in existing_files:
+                            query_part = f"?action=play_series&sid={eid}&ext={ext}"
+                            full_url = PLUGIN_BASE_PATH + query_part
+                            if full_url in existing_files or query_part in existing_files:
                                 eps_skipped += 1
                                 continue
 
@@ -627,12 +676,11 @@ def sync_series(
 
                             cur.execute(
                                 "INSERT INTO files (idPath, strFilename, dateAdded) VALUES (?, ?, ?)",
-                                (id_path, fname, now_str),
+                                (id_path, full_url, now_str),
                             )
                             id_file = cur.lastrowid
-                            existing_files[fname] = id_file
+                            existing_files[full_url] = id_file
 
-                            full_url = PLUGIN_BASE_PATH + fname
                             cur.execute(
                                 "INSERT INTO episode (idFile, c00, c01, c05, c09, c12, c13, c15, c16, c17, c18, c19, idShow, idSeason) "
                                 "VALUES (?, ?, ?, ?, ?, ?, ?, -1, -1, -1, ?, ?, ?, ?)",
@@ -698,8 +746,11 @@ def clear_stevetv_db(db_path=None, backup=True):
             r[0]
             for r in cur.execute(
                 "SELECT idFile FROM files WHERE idPath = ? "
-                "AND (strFilename LIKE '?action=play_vod%' OR strFilename LIKE '?action=play_series%')",
-                (id_path,),
+                "AND ("
+                "  strFilename LIKE ? OR strFilename LIKE ? "
+                "  OR strFilename LIKE '?action=play_vod%' OR strFilename LIKE '?action=play_series%'"
+                ")",
+                (id_path, f"{PLUGIN_BASE_PATH}?action=play_vod%", f"{PLUGIN_BASE_PATH}?action=play_series%"),
             ).fetchall()
         ]
         show_ids = [r[0] for r in cur.execute("SELECT idShow FROM tvshowlinkpath WHERE idPath = ?", (id_path,)).fetchall()]
@@ -875,11 +926,14 @@ def _cli():
     parser.add_argument("--limit", type=int, default=0, help="Optional limit on series count (0 = all)")
     parser.add_argument("--refresh", action="store_true", help="Force refresh cached VOD/series catalog")
     parser.add_argument("--clear", action="store_true", help="Remove all SteveTV entries from Kodi DB")
+    parser.add_argument("--fix-paths", action="store_true", help="Migrate legacy '?action=...' strFilename rows to full plugin:// URLs")
     parser.add_argument("--stats", action="store_true", help="Show Kodi DB counts")
     args = parser.parse_args()
 
     cats = [x.strip() for x in args.cats.split(",") if x.strip()] if args.cats else None
 
+    if args.fix_paths:
+        print(json.dumps(migrate_stevetv_filenames(db_path=args.db), indent=2))
     if args.clear:
         print(json.dumps(clear_stevetv_db(db_path=args.db), indent=2))
     if args.delta:
@@ -899,7 +953,7 @@ def _cli():
                 indent=2,
             )
         )
-    if args.stats or not (args.clear or args.delta or args.movies or args.series):
+    if args.stats or not (args.clear or args.fix_paths or args.delta or args.movies or args.series):
         print(json.dumps(db_stats(db_path=args.db), indent=2))
 
 

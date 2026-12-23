@@ -37,6 +37,7 @@ from stevetv import (
 )
 from kodiutils import ADDON, log, profile_path, get_setting, get_bool
 from db_sync import sync_movies, sync_series, sync_daily_delta, clear_stevetv_db, db_stats
+from vod_proxy import get_proxy_url
 
 HANDLE = int(sys.argv[1])
 BASE_URL = sys.argv[0]
@@ -679,7 +680,7 @@ def action_vod_streams(cat, name=""):
 
 def action_play_vod(sid, ext="mp4", title=""):
     sid = int(sid)
-    url = build_vod_url(sid, ext)
+    url = get_proxy_url("vod", sid, ext) or build_vod_url(sid, ext)
     li = xbmcgui.ListItem(path=url)
     if title:
         li.setInfo("video", {"title": title, "mediatype": "movie"})
@@ -801,9 +802,15 @@ def action_series_episodes(sid, season, title=""):
 
 def action_play_series(sid, ext="mp4", title="", show=""):
     sid = int(sid)
-    url = build_series_url(sid, ext)
+    url = get_proxy_url("series", sid, ext) or build_series_url(sid, ext)
     li = xbmcgui.ListItem(path=url)
-    li.setInfo("video", {"title": title, "tvshowtitle": show, "mediatype": "episode"})
+    if title or show:
+        info = {"mediatype": "episode"}
+        if title:
+            info["title"] = title
+        if show:
+            info["tvshowtitle"] = show
+        li.setInfo("video", info)
     xbmcplugin.setResolvedUrl(HANDLE, True, li)
 
 
@@ -1131,8 +1138,17 @@ def action_db_sync_delta():
         pd.update(pct, msg)
         return pd.iscanceled()
 
-    res = sync_daily_delta(force_refresh=True, max_workers=8, progress_cb=_cb)
-    pd.close()
+    res = None
+    try:
+        res = sync_daily_delta(force_refresh=True, max_workers=8, progress_cb=_cb)
+    except Exception as exc:
+        log("db_sync_delta error: {}".format(exc))
+        xbmcgui.Dialog().ok("SteveTV Fast DB Sync Error", str(exc))
+        finish()
+        return
+    finally:
+        pd.close()
+
     xbmcgui.Dialog().notification(
         "SteveTV",
         "Delta Sync: +{} movies, +{} shows, +{} eps".format(
@@ -1168,8 +1184,17 @@ def action_db_sync_movies():
         pd.update(pct, msg)
         return pd.iscanceled()
 
-    res = sync_movies(category_ids=cat_ids, progress_cb=_cb)
-    pd.close()
+    res = None
+    try:
+        res = sync_movies(category_ids=cat_ids, progress_cb=_cb)
+    except Exception as exc:
+        log("db_sync_movies error: {}".format(exc))
+        xbmcgui.Dialog().ok("SteveTV Fast DB Sync Error", str(exc))
+        finish()
+        return
+    finally:
+        pd.close()
+
     xbmcgui.Dialog().notification(
         "SteveTV",
         "DB Movies: +{} added ({} already present)".format(res["inserted"], res["skipped"]),
@@ -1201,8 +1226,17 @@ def action_db_sync_series():
         pd.update(pct, msg)
         return pd.iscanceled()
 
-    res = sync_series(category_ids=cat_ids, max_workers=8, progress_cb=_cb)
-    pd.close()
+    res = None
+    try:
+        res = sync_series(category_ids=cat_ids, max_workers=8, progress_cb=_cb)
+    except Exception as exc:
+        log("db_sync_series error: {}".format(exc))
+        xbmcgui.Dialog().ok("SteveTV Fast DB Sync Error", str(exc))
+        finish()
+        return
+    finally:
+        pd.close()
+
     xbmcgui.Dialog().notification(
         "SteveTV",
         "DB Series: +{} shows, +{} episodes".format(res["shows_added"], res["episodes_added"]),
@@ -1220,7 +1254,13 @@ def action_db_clear():
     if not _guard_not_scanning():
         finish()
         return
-    stats = db_stats()
+    try:
+        stats = db_stats()
+    except Exception as exc:
+        log("db_clear stats error: {}".format(exc))
+        xbmcgui.Dialog().ok("SteveTV Fast DB Sync Error", str(exc))
+        finish()
+        return
     ok = xbmcgui.Dialog().yesno(
         "SteveTV Fast DB Sync",
         "Remove all SteveTV virtual library entries ({} DB files)?\nYour local movie/TV files are untouched.".format(
@@ -1230,7 +1270,13 @@ def action_db_clear():
     if not ok:
         finish()
         return
-    res = clear_stevetv_db()
+    try:
+        res = clear_stevetv_db()
+    except Exception as exc:
+        log("db_clear error: {}".format(exc))
+        xbmcgui.Dialog().ok("SteveTV Fast DB Sync Error", str(exc))
+        finish()
+        return
     xbmcgui.Dialog().notification(
         "SteveTV",
         "Removed {} movies, {} shows, {} eps".format(
