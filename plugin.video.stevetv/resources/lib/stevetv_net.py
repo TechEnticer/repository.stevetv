@@ -47,7 +47,14 @@ def normalize_server_url(raw_url, default="http://live.stevetv.com.au"):
         url = default
     if not url.startswith(("http://", "https://")):
         url = "http://" + url
-    return url.rstrip("/")
+    parsed = urllib.parse.urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if host in ("live.stevetv.com.a", "live.stevetv.com", "stevetv.com.a"):
+        fixed_host = "live.stevetv.com.au"
+        netloc = fixed_host + (f":{parsed.port}" if parsed.port else "")
+        parsed = parsed._replace(netloc=netloc)
+        _log(f"Auto-corrected server hostname '{host}' -> '{fixed_host}'")
+    return urllib.parse.urlunparse(parsed).rstrip("/")
 
 
 def _find_ca_bundle():
@@ -305,6 +312,7 @@ def resolve_ipv4(host, force=False, errors=None):
                 ip = _udp_dns_a(host, dns_srv)
                 if ip:
                     break
+                errs.append(f"UDP({dns_srv}): no A record")
             except Exception as exc:
                 errs.append(f"UDP({dns_srv}): {exc}")
 
@@ -315,6 +323,7 @@ def resolve_ipv4(host, force=False, errors=None):
                 ip = _tcp_dns_a(host, dns_srv)
                 if ip:
                     break
+                errs.append(f"TCP({dns_srv}): no A record")
             except Exception as exc:
                 errs.append(f"TCP({dns_srv}): {exc}")
 
@@ -332,6 +341,7 @@ def resolve_ipv4(host, force=False, errors=None):
                 ip = _doh_dns_a(host, doh_url, verify_ssl=verify_ssl)
                 if ip:
                     break
+                errs.append(f"DoH({doh_url.split('/')[2]}): no A record")
             except Exception as exc:
                 errs.append(f"DoH({doh_url.split('/')[2]},verify={verify_ssl}): {exc}")
 

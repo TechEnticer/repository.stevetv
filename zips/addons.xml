@@ -17,7 +17,7 @@
     </assets>
   </extension>
 </addon>
-<addon id="plugin.video.stevetv" name="SteveTV" version="1.0.7" provider-name="Steve">
+<addon id="plugin.video.stevetv" name="SteveTV" version="1.0.8" provider-name="Steve">
   <requires>
     <import addon="xbmc.python" version="3.0.0"/>
   </requires>
