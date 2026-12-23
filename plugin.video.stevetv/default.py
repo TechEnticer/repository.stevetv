@@ -272,22 +272,15 @@ def action_setup_iptv_merge():
 
 
 def action_root():
+    set_view("files")
     items = [
-        ("Search Movies & TV Series (All Categories)", build_url(action="search_menu"), True),
-        ("Search & Add Movie / TV Show to Library", build_url(action="search_add_library"), False),
         ("Live TV", build_url(action="live_cats"), True),
-        ("Movies (VOD)", build_url(action="vod_cats"), True),
+        ("Movies", build_url(action="vod_cats"), True),
         ("TV Series", build_url(action="series_cats"), True),
-        ("IPTV Merge: Choose Live Categories", build_url(action="merge_select_cats"), False),
-        ("IPTV Merge: Auto-Setup SteveTV", build_url(action="setup_iptv_merge"), False),
-        ("PVR / LiveTV Setup (M3U + EPG)", build_url(action="pvr_setup"), True),
-        ("Export Movies to Library", build_url(action="export_movies"), True),
-        ("Export Series to Library", build_url(action="export_series"), True),
-        ("Fast DB Sync: Update New Releases Now", build_url(action="db_sync_delta"), False),
-        ("Fast DB Sync: Movies to Library (No Files)", build_url(action="db_sync_movies"), False),
-        ("Fast DB Sync: TV Series to Library (No Files)", build_url(action="db_sync_series"), False),
-        ("Fast DB Sync: Remove SteveTV DB Entries", build_url(action="db_clear"), False),
-        ("Settings", build_url(action="settings"), True),
+        ("Search", build_url(action="search_menu"), True),
+        ("Library Sync", build_url(action="library_sync_menu"), True),
+        ("Live TV & IPTV Merge Setup", build_url(action="live_setup_menu"), True),
+        ("Settings", build_url(action="settings"), False),
     ]
     icon = os.path.join(ADDON_PATH, "icon.png")
     for label, url, folder in items:
@@ -300,11 +293,42 @@ def action_root():
 def action_search_menu():
     set_view("files")
     items = [
-        ("Search & Add Movie / TV Show to Library", build_url(action="search_add_library"), False),
         ("Search Movies & TV Series", build_url(action="search_prompt", kind="all"), False),
         ("Search Movies Only", build_url(action="search_prompt", kind="vod"), False),
         ("Search TV Series Only", build_url(action="search_prompt", kind="series"), False),
-        ("Refresh Search Index Cache", build_url(action="refresh_search_cache"), False),
+        ("Search & Add to Library", build_url(action="search_add_library"), False),
+        ("Refresh Search Index", build_url(action="refresh_search_cache"), False),
+    ]
+    icon = os.path.join(ADDON_PATH, "icon.png")
+    for label, url, folder in items:
+        li = xbmcgui.ListItem(label)
+        li.setArt({"icon": icon, "thumb": icon})
+        xbmcplugin.addDirectoryItem(handle=HANDLE, url=url, listitem=li, isFolder=folder)
+    finish()
+
+
+def action_library_sync_menu():
+    set_view("files")
+    items = [
+        ("Update New Releases Now", build_url(action="db_sync_delta"), False),
+        ("Sync Movies to Library", build_url(action="db_sync_movies"), False),
+        ("Sync TV Series to Library", build_url(action="db_sync_series"), False),
+        ("Remove SteveTV Library Entries", build_url(action="db_clear"), False),
+    ]
+    icon = os.path.join(ADDON_PATH, "icon.png")
+    for label, url, folder in items:
+        li = xbmcgui.ListItem(label)
+        li.setArt({"icon": icon, "thumb": icon})
+        xbmcplugin.addDirectoryItem(handle=HANDLE, url=url, listitem=li, isFolder=folder)
+    finish()
+
+
+def action_live_setup_menu():
+    set_view("files")
+    items = [
+        ("Auto-Setup IPTV Merge", build_url(action="setup_iptv_merge"), False),
+        ("Choose Live TV Categories", build_url(action="merge_select_cats"), False),
+        ("Manual PVR Setup (M3U & EPG URLs)", build_url(action="pvr_setup"), False),
     ]
     icon = os.path.join(ADDON_PATH, "icon.png")
     for label, url, folder in items:
@@ -1343,6 +1367,10 @@ def main():
             action_root()
         elif action == "search_menu":
             action_search_menu()
+        elif action == "library_sync_menu":
+            action_library_sync_menu()
+        elif action == "live_setup_menu":
+            action_live_setup_menu()
         elif action == "search_prompt":
             action_search_prompt(params.get("kind", "all"))
         elif action == "search_results":
