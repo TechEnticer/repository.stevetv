@@ -1133,10 +1133,12 @@ def action_db_sync_delta():
         finish()
         return
     pd = xbmcgui.DialogProgress()
-    pd.create("SteveTV", "Checking for new Movies & TV Episodes...")
+    pd.create("SteveTV Fast DB Sync", "Preparing daily update...")
+    pd.update(1, "Preparing daily update...")
 
     def _cb(pct, msg):
-        pd.update(pct, msg)
+        safe_pct = 0 if pct is None else max(0, min(100, int(pct)))
+        pd.update(safe_pct, msg)
         return pd.iscanceled()
 
     res = None
@@ -1150,9 +1152,11 @@ def action_db_sync_delta():
     finally:
         pd.close()
 
+    prefix = "Delta Sync Cancelled" if res.get("cancelled") else "Delta Sync"
     xbmcgui.Dialog().notification(
         "SteveTV",
-        "Delta Sync: +{} movies, +{} shows, +{} eps".format(
+        "{}: +{} movies, +{} shows, +{} eps".format(
+            prefix,
             res.get("movies_added", 0),
             res.get("shows_added", 0),
             res.get("episodes_added", 0),
@@ -1171,7 +1175,20 @@ def action_db_sync_movies():
     if not _guard_not_scanning():
         finish()
         return
-    cats = vod_categories()
+    cat_pd = xbmcgui.DialogProgress()
+    cat_pd.create("SteveTV Fast DB Sync", "Loading movie categories...")
+    cat_pd.update(10, "Loading movie categories from SteveTV...")
+    try:
+        cats = vod_categories()
+    except Exception as exc:
+        log("db_sync_movies categories error: {}".format(exc))
+        cat_pd.close()
+        xbmcgui.Dialog().ok("SteveTV Fast DB Sync Error", str(exc))
+        finish()
+        return
+    finally:
+        cat_pd.close()
+
     labels = ["ALL MOVIES (Instant, Zero Files)"] + [c.get("category_name", "Cat") for c in cats]
     sel = xbmcgui.Dialog().multiselect("Fast DB Sync Movies - Choose Categories", labels)
     if sel is None or not sel:
@@ -1179,10 +1196,12 @@ def action_db_sync_movies():
         return
     cat_ids = None if 0 in sel else [cats[i - 1].get("category_id") for i in sel if i > 0]
     pd = xbmcgui.DialogProgress()
-    pd.create("SteveTV", "Syncing Movies directly to Kodi database...")
+    pd.create("SteveTV Fast DB Sync", "Syncing Movies to Kodi database...")
+    pd.update(1, "Starting movie sync...")
 
     def _cb(pct, msg):
-        pd.update(pct, msg)
+        safe_pct = 0 if pct is None else max(0, min(100, int(pct)))
+        pd.update(safe_pct, msg)
         return pd.iscanceled()
 
     res = None
@@ -1196,9 +1215,10 @@ def action_db_sync_movies():
     finally:
         pd.close()
 
+    prefix = "DB Movies Cancelled" if res.get("cancelled") else "DB Movies"
     xbmcgui.Dialog().notification(
         "SteveTV",
-        "DB Movies: +{} added ({} already present)".format(res["inserted"], res["skipped"]),
+        "{}: +{} added ({} already present)".format(prefix, res["inserted"], res["skipped"]),
         xbmcgui.NOTIFICATION_INFO,
         6000,
     )
@@ -1213,7 +1233,20 @@ def action_db_sync_series():
     if not _guard_not_scanning():
         finish()
         return
-    cats = series_categories()
+    cat_pd = xbmcgui.DialogProgress()
+    cat_pd.create("SteveTV Fast DB Sync", "Loading TV series categories...")
+    cat_pd.update(10, "Loading TV series categories from SteveTV...")
+    try:
+        cats = series_categories()
+    except Exception as exc:
+        log("db_sync_series categories error: {}".format(exc))
+        cat_pd.close()
+        xbmcgui.Dialog().ok("SteveTV Fast DB Sync Error", str(exc))
+        finish()
+        return
+    finally:
+        cat_pd.close()
+
     labels = ["ALL CATEGORIES (Resumable)"] + [c.get("category_name", "Cat") for c in cats]
     sel = xbmcgui.Dialog().multiselect("Fast DB Sync TV Series - Choose Categories", labels)
     if sel is None or not sel:
@@ -1221,10 +1254,12 @@ def action_db_sync_series():
         return
     cat_ids = None if 0 in sel else [cats[i - 1].get("category_id") for i in sel if i > 0]
     pd = xbmcgui.DialogProgress()
-    pd.create("SteveTV", "Syncing TV Series directly to Kodi database...")
+    pd.create("SteveTV Fast DB Sync", "Syncing TV Series to Kodi database...")
+    pd.update(1, "Starting TV series sync...")
 
     def _cb(pct, msg):
-        pd.update(pct, msg)
+        safe_pct = 0 if pct is None else max(0, min(100, int(pct)))
+        pd.update(safe_pct, msg)
         return pd.iscanceled()
 
     res = None
@@ -1238,9 +1273,10 @@ def action_db_sync_series():
     finally:
         pd.close()
 
+    prefix = "DB Series Cancelled" if res.get("cancelled") else "DB Series"
     xbmcgui.Dialog().notification(
         "SteveTV",
-        "DB Series: +{} shows, +{} episodes".format(res["shows_added"], res["episodes_added"]),
+        "{}: +{} shows, +{} episodes".format(prefix, res["shows_added"], res["episodes_added"]),
         xbmcgui.NOTIFICATION_INFO,
         6000,
     )

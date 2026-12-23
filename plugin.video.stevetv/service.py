@@ -51,12 +51,25 @@ def _maybe_run_delta(monitor):
         return
 
     log("Starting automatic daily SteveTV DB delta sync...")
+    bg = None
     try:
+        if not xbmc.Player().isPlayingVideo():
+            bg = xbmcgui.DialogProgressBG()
+            bg.create("SteveTV DB Sync", "Checking for new Movies & Series...")
+            bg.update(1, "SteveTV DB Sync", "Checking for new Movies & Series...")
+
+        def _bg_cb(pct, msg):
+            if bg is not None:
+                safe_pct = 0 if pct is None else max(0, min(100, int(pct)))
+                short_msg = str(msg).replace("\n", " - ")
+                bg.update(safe_pct, "SteveTV DB Sync", short_msg)
+            return monitor.abortRequested()
+
         res = sync_daily_delta(
             force_refresh=True,
             backup=True,
             max_workers=6,
-            progress_cb=lambda _pct, _msg: monitor.abortRequested(),
+            progress_cb=_bg_cb,
         )
         added_m = res.get("movies_added", 0)
         added_s = res.get("shows_added", 0)
@@ -71,6 +84,12 @@ def _maybe_run_delta(monitor):
             )
     except Exception as exc:
         log("Auto delta sync error: {}".format(exc))
+    finally:
+        if bg is not None:
+            try:
+                bg.close()
+            except Exception:
+                pass
 
 
 def main():
