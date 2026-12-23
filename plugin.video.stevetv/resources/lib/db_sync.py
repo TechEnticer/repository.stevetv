@@ -21,6 +21,8 @@ except ImportError:
     xbmcvfs = None
     IN_KODI = False
 
+from stevetv_net import normalize_server_url, urlopen_with_dns_fallback
+
 PLUGIN_BASE_PATH = "plugin://plugin.video.stevetv/"
 DEFAULT_USERDATA = os.path.expanduser("~/.kodi/userdata")
 VIDEO_VERSION_STANDARD_ID = 40400  # "Standard Edition" in Kodi 21 videoversiontype
@@ -80,14 +82,14 @@ def backup_db(db_path):
 def _load_creds():
     if IN_KODI:
         addon = xbmcaddon.Addon("plugin.video.stevetv")
-        base_url = (addon.getSetting("server_url") or "http://live.stevetv.com.au").rstrip("/")
+        base_url = normalize_server_url(addon.getSetting("server_url"))
         user = (addon.getSetting("username") or "").strip()
         pw = (addon.getSetting("password") or "").strip()
     else:
         settings_xml = os.path.join(_profile_dir(), "settings.xml")
         root = ET.parse(settings_xml).getroot()
         cfg = {el.attrib["id"]: (el.text or "") for el in root.findall("setting") if "id" in el.attrib}
-        base_url = (cfg.get("server_url") or "http://live.stevetv.com.au").rstrip("/")
+        base_url = normalize_server_url(cfg.get("server_url"))
         user = (cfg.get("username") or "").strip()
         pw = (cfg.get("password") or "").strip()
     if not user or not pw:
@@ -101,7 +103,7 @@ def _api_call(base_url, user, pw, action, extra=None, timeout=30):
         params.update(extra)
     url = "{}/player_api.php?{}".format(base_url, urllib.parse.urlencode(params))
     req = urllib.request.Request(url, headers={"User-Agent": "SteveTV-Kodi/1.0"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    with urlopen_with_dns_fallback(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8", "replace"))
 
 

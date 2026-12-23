@@ -7,6 +7,7 @@ import urllib.parse
 import urllib.request
 import xbmcaddon
 import xbmcvfs
+from stevetv_net import normalize_server_url, urlopen_with_dns_fallback
 
 ADDON = xbmcaddon.Addon("plugin.video.stevetv")
 SEARCH_CACHE_TTL = 6 * 3600
@@ -21,15 +22,15 @@ def _cfg(key, default=""):
 
 
 def server_url():
-    return _cfg("server_url", "http://live.stevetv.com.au").rstrip("/")
+    return normalize_server_url(_cfg("server_url", "http://live.stevetv.com.au"))
 
 
 def username():
-    return _cfg("username", "")
+    return _cfg("username", "").strip()
 
 
 def password():
-    return _cfg("password", "")
+    return _cfg("password", "").strip()
 
 
 def output_format():
@@ -45,7 +46,7 @@ def _api(action, extra=None):
     qs = urllib.parse.urlencode(params)
     url = "{}/player_api.php?{}".format(server_url(), qs)
     req = urllib.request.Request(url, headers={"User-Agent": "SteveTV-Kodi/1.0"})
-    with urllib.request.urlopen(req, timeout=60) as resp:
+    with urlopen_with_dns_fallback(req, timeout=60) as resp:
         return json.loads(resp.read().decode("utf-8", "replace"))
 
 

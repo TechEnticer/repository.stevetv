@@ -37,6 +37,7 @@ from stevetv import (
 )
 from kodiutils import ADDON, log, profile_path, get_setting, get_bool
 from db_sync import sync_movies, sync_series, sync_daily_delta, clear_stevetv_db, db_stats
+from stevetv_net import urlopen_with_dns_fallback
 from vod_proxy import get_proxy_url
 
 HANDLE = int(sys.argv[1])
@@ -870,7 +871,7 @@ def _download_poster(url, dest_path):
         return
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "SteveTV-Kodi/1.0"})
-        with urllib.request.urlopen(req, timeout=10) as resp:
+        with urlopen_with_dns_fallback(req, timeout=10) as resp:
             data = resp.read()
         if data:
             with open(dest_path, "wb") as f:

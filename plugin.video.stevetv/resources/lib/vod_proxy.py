@@ -23,6 +23,7 @@ except ImportError:
     xbmcgui = None
 
 from stevetv import build_series_url, build_vod_url
+from stevetv_net import urlopen_with_dns_fallback
 
 WINDOW_PROP_PORT = "stevetv.vod_proxy_port"
 CHUNK_SIZE = 512 * 1024  # 512 KB
@@ -56,7 +57,7 @@ def _get_cached_meta(kind, sid, ext):
         method="GET",
         headers={"Range": "bytes=0-0", "User-Agent": USER_AGENT},
     )
-    with urllib.request.urlopen(req, timeout=20) as resp:
+    with urlopen_with_dns_fallback(req, timeout=20) as resp:
         final_url = resp.geturl()
         ctype = resp.headers.get("Content-Type") or "video/mp4"
         cr = resp.headers.get("Content-Range") or ""
@@ -93,7 +94,7 @@ def _fetch_range(key, final_url, start, end, stop_event):
                 final_url,
                 headers={"Range": f"bytes={start}-{end}", "User-Agent": USER_AGENT},
             )
-            with urllib.request.urlopen(req, timeout=25) as resp:
+            with urlopen_with_dns_fallback(req, timeout=25) as resp:
                 data = resp.read()
             if data:
                 with _CHUNK_LOCK:
